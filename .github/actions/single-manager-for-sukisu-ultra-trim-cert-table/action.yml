@@ -14,3 +14,4 @@ runs:
       run: |
         set -euo pipefail
         python3 "${GITHUB_WORKSPACE}/.github/scripts/trim_sukisu_managers.py" SukiSU-Ultra
+        echo "CONFIG_KPM=y" >> "${GITHUB_WORKSPACE}/kernel/common/wild_defconfig.fragment"
