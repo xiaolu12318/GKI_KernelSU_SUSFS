@@ -176,7 +176,18 @@ runs:
               fixed="fs/stat.c: vfs_statx() reshaped for the lts vfs_getattr() error check"
             fi
 
-            # 6.1.25 (android14-6.1-2023-10) predates --lto-clang in
+            # 6.1.118 (android14-6.1-2025-01): fs/namespace.c no longer carries
+            # include <trace/hooks/blk.h>, so the SUSFS header hunk rejects.
+            # Re-apply it reshaped for a tree without that include.
+            if [ -f fs/namespace.c.rej ] \
+               && grep -q 'CL_COPY_MNT_NS' fs/namespace.c.rej \
+               && ! grep -q 'trace/hooks/blk.h' fs/namespace.c \
+               && patch -p1 < "${{ github.workspace }}/.github/actions/susfs-patches/namespace_c_no_blk_hook.patch"; then
+              rm -f fs/namespace.c.rej
+              fixed="${fixed:+$fixed; }fs/namespace.c: reshaped for a tree without trace/hooks/blk.h"
+            fi
+
+            # # 6.1.25 (android14-6.1-2023-10) predates --lto-clang in
             # scripts/kallsyms.c: the usage() string has no such option and the
             # getopt_long table has no such row, so the SUSFS hunks #1 and #4 -
             # which anchor on both - reject. Reshape them for a tree without
