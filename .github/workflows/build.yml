@@ -470,6 +470,48 @@ jobs:
           version: ${{ inputs.version }}
           page_size: ${{ inputs.page_size }}
 
+      - name: KPM host injection (KernelPatch bridge)
+        if: inputs.root_flavor == 'sukisu-ultra'
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMG="${{ github.workspace }}/AnyKernel3/Image"
+          if [ ! -f "$IMG" ]; then
+            echo "::error::AnyKernel3/Image not found; cannot inject KPM host"
+            exit 1
+          fi
+          KP_SHA="4ee085a39e3c95e44c9cac7af040e83bf926e6fa"
+          KP_BASE="https://raw.githubusercontent.com/SukiSU-Nova/SukiSU_patch/${KP_SHA}/kpm"
+          WORK="$(mktemp -d)"
+          cd "$WORK"
+          cp "$IMG" Image
+          curl -fsSL -o kptools-linux "${KP_BASE}/kptools-linux"
+          curl -fsSL -o kpimg "${KP_BASE}/kpimg"
+          chmod +x kptools-linux
+          OK=false
+          VIA=""
+          rm -f oImage
+          if ./kptools-linux -p -i Image -s kpimg -o oImage && [ -f oImage ]; then
+            OK=true; VIA="kptools-linux"
+          fi
+          if [ "$OK" != true ]; then
+            echo "::warning::kptools injection failed, trying patch_linux"
+            curl -fsSL -o patch_linux "${KP_BASE}/patch_linux" || true
+            if [ -s patch_linux ]; then
+              chmod +x patch_linux
+              rm -f oImage
+              if ./patch_linux && [ -f oImage ]; then
+                OK=true; VIA="patch_linux"
+              fi
+            fi
+          fi
+          if [ "$OK" != true ]; then
+            echo "::error::KernelPatch host injection failed (kptools-linux and patch_linux both produced no oImage)"
+            exit 1
+          fi
+          echo "OK: KernelPatch host injected via ${VIA}"
+          cp -f oImage "$IMG"
+          ls -la "$IMG"
       - name: ABI gate
         # Compares Module.symvers CRCs against the stock ABI of the tree that was
         # built and fails on any symbol whose CRC moved.
