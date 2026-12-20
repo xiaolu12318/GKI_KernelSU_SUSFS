@@ -1,0 +1,57 @@
+name: KPM patch existing Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download previous AK3 artifact (mi build, no KPM host)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/ak3
+          gh api /repos/xiaolu12318/GKI_KernelSU_SUSFS/actions/artifacts/17377777136/zip > ak3.zip
+          unzip -q ak3.zip -d work/ak3
+          ls -la work/ak3
+      - name: Fetch kptools + kpimg
+        run: |
+          set -euo pipefail
+          cd work
+          KP_SHA="4ee085a39e3c95e44c9cac7af040e83bf926e6fa"
+          curl -fsSL -o kptools-linux "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU_patch/${KP_SHA}/kpm/kptools-linux"
+          curl -fsSL -o kpimg "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU_patch/${KP_SHA}/kpm/kpimg"
+          chmod +x kptools-linux
+          ls -la kptools-linux kpimg
+          head -c 16 kpimg | xxd || true
+          ./kptools-linux -v -k kpimg || true
+      - name: Patch Image with KernelPatch host
+        run: |
+          set -euo pipefail
+          cd work
+          cp ak3/Image Image.orig
+          ./kptools-linux -p -i Image.orig -k kpimg -o oImage
+          ls -la Image.orig oImage
+          strings oImage | grep -m 3 'Linux version' || true
+          strings oImage | grep -m 3 'KernelPatch' || true
+          cp -f oImage ak3/Image
+      - name: Repack AK3
+        run: |
+          set -euo pipefail
+          cd work/ak3
+          rm -f ../6.1.118-mi-KPM-host-SukiSU-Ultra-AnyKernel3.zip
+          zip -q -r -9 ../6.1.118-mi-KPM-host-SukiSU-Ultra-AnyKernel3.zip .
+          cd ..
+          ls -la *.zip
+          sha256sum 6.1.118-mi-KPM-host-SukiSU-Ultra-AnyKernel3.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 6.1.118-mi-KPM-host-SukiSU-Ultra-AnyKernel3
+          path: work/6.1.118-mi-KPM-host-SukiSU-Ultra-AnyKernel3.zip
+          if-no-files-found: error
